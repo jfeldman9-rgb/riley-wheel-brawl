@@ -16,7 +16,9 @@ export function strikeRiley(scene, dmg, opts = {}) {
   // Opt-in melee reaction, with the same gates as direct hazard damage.
   if (opts.hit && typeof R.takeHit === 'function')
     return R.takeHit({ ...opts.hit, dmg }, opts.from || { x: opts.fromX ?? R.x - 1 });
+  const before = R.hp;
   R.hp = Math.max(0, (R.hp || 0) - dmg);
+  scene.remix?.hazard(before,opts.source || 'hazard',opts.fromX);
   if (opts.down) {
     const dir = opts.dir || Math.sign((R.x || 0) - (opts.fromX ?? R.x - 1)) || 1;
     R.vx = dir * (opts.kb || 360);

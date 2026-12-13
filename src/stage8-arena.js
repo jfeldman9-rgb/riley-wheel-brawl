@@ -5,7 +5,7 @@ export const FAN8=Object.freeze([[0,0,1],[1,1,2],[0,2,2]].map(Object.freeze));
 export function createArena8(k){const s=k.s;return {tells:[],balls:[],stars:[],
  fan(b){if(k.outro)return;const bands=pick(FAN8);for(let i=0;i<3;i++)this.tells.push({kind:'small',band:bands[i],t:0,tell:.55+i*.15,x:b.x,dir:Math.sign(s.riley.x-b.x)||-1});k.hazardUntil=k.clock+2;},
  star(b){if(k.outro)return;this.stars=[0,1,2].map((_,i)=>({x:i===0?s.riley.x:clamp(s.riley.x+(i===1?-130:130),s.bounds.l+80,s.bounds.r-80),y:bandY8((band8(s.riley.y)+i)%3),t:0,counterUsed:false}));k.hazardUntil=k.clock+2;},
- great(b){if(k.outro)return;if(!this.greatHint){this.greatHint=true;k.hint('LINKED FIREBALL — MEET IT HEAD-ON');}this.tells.push({kind:'great',band:band8(s.riley.y),t:0,tell:1.6,x:b.x,dir:Math.sign(s.riley.x-b.x)||-1});k.hazardUntil=k.clock+3;},
+ great(b){if(k.outro)return;if(!this.greatHint&&(!s.remix||s.powers.castKind(s.riley)==='fireball')){this.greatHint=true;k.hint('LINKED FIREBALL — MEET IT HEAD-ON');}this.tells.push({kind:'great',band:band8(s.riley.y),t:0,tell:1.6,x:b.x,dir:Math.sign(s.riley.x-b.x)||-1});k.hazardUntil=k.clock+3;},
  // Run before Stage1's projectile collision as well as the arena tick. Sweep
  // the next projectile step so a fast cast cannot skip the tell's catch window.
  interceptGreat(dt=0){if(k.clash||k.outro||!s.boss?.alive||s.boss.volleyHold||s.boss.beat)return false;

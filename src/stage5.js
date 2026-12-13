@@ -107,6 +107,7 @@ export class Stage5Kit {
       onTetherEnd() { drainHum(false); },
       onDrain() {},
       onCounter(who, kind) {
+        s.remix?.counter(who,kind);
         if (kind === 'tether') k.bump('tetherCounters');
         if (kind === 'pounce') k.bump('pounceCounters');
         if (kind === 'step') k.bump('stepCounters');

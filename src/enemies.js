@@ -162,6 +162,14 @@ export class Chieftain extends Enemy {
   startLift() { this.setState('lift', 'lift'); this.nextCart = rand(4.5, 6.5); this.face(Math.sign(this.target.x - this.x)); }
   startCharge() { this.face(Math.sign(this.target.x - this.x)); this.setState('charge', 'charge'); this.chargeDir = this.facing; this.hitIds.clear(); sfx.roar(); this.cool = rand(1.5, 2.5); }
   charging(dt) {
+    if (this.scene.remix) {
+      // Plant before launching. Charge direction has been locked by startCharge.
+      if (this.st < .36) return;
+      for (const prop of this.scene.barrels) {
+        if (!prop.broken && Math.abs(prop.x - this.x) < 105 && Math.abs(prop.y - this.y) < 46)
+          this.scene.breakBarrel(prop, this.chargeDir);
+      }
+    }
     this.x += this.chargeDir * 560 * dt; this.atk = { x0: -20, x1: 150, z0: 0, z1: 220, dmg: 14, kind: 'heavy', kb: 520, launch: 420, down: true };
     this.scene.resolveAttack(this, this.atk);
     if (this.st % 0.18 < dt) { this.scene.fx.snowPuff.emitParticleAt(this.x - this.chargeDir * 40, this.y, 4); this.scene.fx.trauma = Math.min(1, this.scene.fx.trauma + 0.08); }

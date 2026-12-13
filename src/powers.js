@@ -181,7 +181,7 @@ export class Powers {
     sfx.whoosh();
     if (!e) return null;
     const hit = s.hitTarget(R, e, { dmg: AIR_WHIP.dmg, kind: 'light', kb: -dir * 1, power: true }, { x: e.x + dir * 40, facing: -dir });
-    if (hit && e.alive && !(e.T && e.T.boss)) {
+    if (hit && e.alive && !(e.T && e.T.boss) && (!s.remix || s.remix.last.damage > 0 && !e.circleMember)) {
       const to = clamp(R.x + dir * AIR_WHIP.stand, s.bounds.l + 40, s.bounds.r - 40);
       e.vx = 0; this.pulls.push({ e, from: e.x, to, y0: e.y, y1: clamp(R.y, LANE_TOP, LANE_BOT), t: 0 });
     }

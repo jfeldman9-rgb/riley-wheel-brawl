@@ -29,7 +29,7 @@ export function installLifecycle8(k){const s=k.s;
  hook8(k,s,'onEnemyDie',old=>function(e){if(e&&!e.assistKill&&!e.T?.boss)noteRileyKo8(k.call);return old.call(this,e);});
  for(const method of ['rileyDied','continueGame'])hook8(k,s,method,old=>function(){releaseHolds8(s);k.clash=null;endCall8(k);return old.apply(this,arguments);});
  hook8(k,s,'update',old=>function(time,ms){if(k.destroyed||this.paused||this.cutscene)return;
-  if(k.clash){stepClash8(k,stage4Delta(ms/1000));return;}
+  if(k.clash){stepClash8(k,stage4Delta(s.remix?Math.min(50,ms)/1000:ms/1000));return;}
   if(k.strike){stepCall8(k,stage4Delta(ms/1000));return;}
   const elapsed=stage4Delta(ms/1000)*1000,n=Math.max(1,Math.ceil(elapsed/50));for(let i=0;i<n;i++){if(this.paused||this.cutscene||k.destroyed)break;old.call(this,time-elapsed+(i+1)*elapsed/n,elapsed/n);}
  });

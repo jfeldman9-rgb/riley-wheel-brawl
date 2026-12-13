@@ -106,7 +106,9 @@ export class Aginor {
     while (this.tickT >= AGINOR.tetherTick) {
       this.tickT -= AGINOR.tetherTick;
       if (!damageAllowed(this.scene)) continue;
+      const before = R.hp;
       R.hp = Math.max(0, R.hp - AGINOR.drainHp);
+      this.scene.remix?.hazard(before,'aginor.drain',this.x);
       R.saidin = Math.max(0, (R.saidin || 0) - AGINOR.drainSaidin);
       if (this.healed < AGINOR.healCap && this.hp < this.ceiling) { this.hp = Math.min(this.ceiling, this.hp + AGINOR.heal); this.healed += AGINOR.heal; }
       this.scene.kit?.onDrain?.(this);

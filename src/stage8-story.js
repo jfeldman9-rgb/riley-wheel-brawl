@@ -1,3 +1,4 @@
+import { preloadClips } from './audio.js';
 import {LINES,stage8Say,lineHold8,holdCutscene8} from './stage8-voice.js';
 import {playStage8Video,CLIPS8} from './stage8-video.js';
 import {demand8,releaseKeys8} from './stage8-load.js';
@@ -26,8 +27,9 @@ export function createStory8(k,player=playStage8Video){
    const finish=()=>{if(dead)return;release(keys);active=null;if(s.music?.state==='cutscene')s.music.resumeFight?.();done?.();const next=queue.shift();if(next)api.play(...next);};
    const fallback=()=>{const ids=b.ids.filter(id=>!heard.has(id)&&!(name==='C8'&&['st8_tt_final_01','riley_st8_final_01'].includes(id)));
     if(!ids.length)return finish();
+    if(s.remix)preloadClips(ids.slice(0,2));
     // Caption deck: each line gets its own recording length, so none is cut by the next.
-    const deck=()=>{let at=0;for(const id of ids){k.later(at,()=>api.say(id));at+=Math.max(3.8,lineHold8(id,.6));}k.later(at,finish);};
+    const deck=()=>{let at=0;for(const [i,id] of ids.entries()){k.later(at,()=>{api.say(id);if(s.remix&&ids[i+1])preloadClips([ids[i+1]]);});at+=Math.max(3.8,lineHold8(id,.6));}k.later(at,finish);};
     if(!keys.length||live||s.bot&&name!=='C1'||typeof s.startCutscene!=='function')return deck();
     // C1 is a held opening even in demo mode. Hold during its asynchronous art
     // demand too; startCutscene takes ownership of the same pause reason.

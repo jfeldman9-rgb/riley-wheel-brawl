@@ -89,7 +89,15 @@ export function createPerf({ now = () => globalThis.performance.now(), dateNow =
       if (this.last !== null) {
         const delta = at - this.last;
         if (delta > 0 && Number.isFinite(delta)) {
-          const currentMetadata = metadata();
+          // Resize and quality transitions invalidate immediately. Avoid
+          // rebuilding URL, DOM and device fields on every phone frame.
+          const game = globalThis.__game;
+          const stamp = this.throttle ? [game?.rs,this.quality,globalThis.innerWidth,
+            globalThis.innerHeight,globalThis.visualViewport?.height,globalThis.devicePixelRatio].join('/') : '';
+          if (!this.throttle || stamp !== this.metaStamp || at >= this.nextMeta) {
+            this.metadataFrame=metadata(); this.metaStamp=stamp; this.nextMeta=at+1000;
+          }
+          const currentMetadata = this.metadataFrame;
           this.captureMetadata ||= currentMetadata;
           const sampleContext = { ...baselineContext, inFight: baselineFight };
           const key = JSON.stringify([sampleContext, currentMetadata]);
@@ -112,7 +120,9 @@ export function createPerf({ now = () => globalThis.performance.now(), dateNow =
       this.last = at; baselineFight = inFight; baselineContext = { ...context };
       return this.lastSampleMs;
     },
-    update() {
+    update(force = false) {
+      if (this.throttle && !force && this.summary && now() - this.lastRefresh < 500) return this.summary;
+      if (this.throttle) this.lastRefresh = now();
       this.summary = frameStats(this.all); this.fight = frameStats(this.fightFrames);
       if (this.summary) {
         const current = metadata();
@@ -123,7 +133,7 @@ export function createPerf({ now = () => globalThis.performance.now(), dateNow =
       return this.summary;
     },
     report() {
-      this.update();
+      this.update(true);
       const at = now(), excluded = {};
       for (const [reason, record] of Object.entries(this.excluded)) excluded[reason] = { ...record,
         durationMs: record.durationMs + (suspended.has(reason) ? Math.max(0, at - suspended.get(reason)) : 0) };

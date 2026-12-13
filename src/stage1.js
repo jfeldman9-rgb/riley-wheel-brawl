@@ -1,4 +1,10 @@
 import { VW, VH, LANE_TOP, LANE_BOT, WORLD_W, q, clamp, rand, pick, DEBUG, coarsePointer, bloomOnByDefault } from './config.js';
+import { sceneRules, profileLink } from './rules.js';
+import { arrangeSpawn, reinforcement, scatterCart } from './encounters.js';
+import { openingCast, bossReady } from './phase-assets.js';
+import { mobilePlates } from './mobile-plates.js';
+import { createRemaster } from './remaster.js';
+import { meleeExtent, resolveContact } from './hit-outcome.js';
 import { mountVignetteOverlay } from './vignette-overlay.js';
 import { perf } from './perf.js';
 import { FX } from './fx.js';
@@ -50,10 +56,11 @@ export function placeFires(fires, scrollX, cap = FIRE_LIGHT_CAP) {
 }
 function queueStage1(scene) {
   scene.load.image('far', 'assets/bg/bg-far.jpg');
-  scene.load.image('mid0', ['assets/bg/bg-mid.webp', 'assets/bg/bg-mid_n.webp']);
-  scene.load.image('mid1', ['assets/bg/bg-mid2.webp', 'assets/bg/bg-mid2_n.webp']);
-  scene.load.image('floor', ['assets/bg/bg-floor.jpg', 'assets/bg/bg-floor_n.webp']);
-  scene.load.image('floor2', ['assets/bg/bg-floor2.jpg', 'assets/bg/bg-floor2_n.webp']);
+  const layer = (key,pair) => scene.load.image(key, scene.mobileNormals && scene.rules?.remaster ? pair[0] : pair);
+  layer('mid0', ['assets/bg/bg-mid.webp', 'assets/bg/bg-mid_n.webp']);
+  layer('mid1', ['assets/bg/bg-mid2.webp', 'assets/bg/bg-mid2_n.webp']);
+  layer('floor', ['assets/bg/bg-floor.jpg', 'assets/bg/bg-floor_n.webp']);
+  layer('floor2', ['assets/bg/bg-floor2.jpg', 'assets/bg/bg-floor2_n.webp']);
   scene.load.image('cart', ['assets/props/prop-cart.webp', 'assets/props/prop-cart_n.webp']);
   scene.load.image('barrel', ['assets/props/prop-barrel.webp', 'assets/props/prop-barrel_n.webp']);
   if (!scene.textures.exists('staves')) scene.load.atlas('staves', 'assets/props/staves.webp', 'assets/props/staves.json');
@@ -97,6 +104,7 @@ export class Stage1 extends Phaser.Scene {
     window.__rwbStartup?.watchLoader(this.load);
     this.load.setCORS('anonymous');
     const stageNo = resolveStage(this.sys && this.sys.settings && this.sys.settings.data, q);
+    this.rules = sceneRules(this, this.sys?.settings?.data, q);
     this.releaseStage(stageNo);
     if (!document.getElementById('boot') && this.game.canvas && this.game.canvas.parentNode && this.loadedStage !== undefined) {
       const b = document.createElement('div'); b.id = 'boot'; b.className = 'boot-reload'; document.body.appendChild(b);
@@ -105,7 +113,9 @@ export class Stage1 extends Phaser.Scene {
     this.mobileNormals = coarsePointer();
     this.stageData = this.sys?.settings?.data || {};
     const stageDef = STAGES[stageNo] || STAGES[1];
-    queueCharPages(this, stageDef.chars);
+    mobilePlates(this);
+    this.openingChars = openingCast(this, stageDef.chars, q.get('skip') === 'boss');
+    queueCharPages(this, this.openingChars);
     if (stageDef.queue) stageDef.queue(this);
     this.load.on('progress', p => { const b = document.getElementById('boot'); if (b) b.textContent = `${stageDef.loading} ${Math.round(p * 100)}%`; });
   }
@@ -136,6 +146,8 @@ export class Stage1 extends Phaser.Scene {
     if (window.__rwbStartup?.failed) return;
     this.runId = (this.runId || 0) + 1;
     const sd = data && Object.keys(data).length ? data : (this.sys && this.sys.settings && this.sys.settings.data) || {};
+    this.rules = sceneRules(this, sd, q);
+    this.remix = this.rules.remaster ? createRemaster(this, q) : null;
     this.stageNo = resolveStage(sd, q); this.stageData = sd;
     this.titleLock = sd.stage7Return ? performance.now() + 500 : 0;
     this.stageDef = STAGES[this.stageNo] || STAGES[1];
@@ -151,7 +163,7 @@ export class Stage1 extends Phaser.Scene {
     this.inp = this.game.inp; installPressOwnership(this.inp); this.inp.clear();
     const b = document.getElementById('boot'); if (b) b.remove();
     patchFlippedNormals();
-    this.metas = makeCharAnims(this, this.stageDef.chars); makePowerAnims(this);
+    this.metas = makeCharAnims(this, this.openingChars || this.stageDef.chars); makePowerAnims(this);
     this.inp = this.game.inp; this.rs = this.game.rs;
     const cam = this.cameras.main; cam.setOrigin(0, 0); cam.setZoom(this.rs); cam.setRoundPixels(false);
     this.lights.enable().setAmbientColor(0x39425f);
@@ -162,6 +174,7 @@ export class Stage1 extends Phaser.Scene {
     // paint a canvas stand-in into a display list Phaser has just emptied.
     let removeKey = () => {}, removePress = () => {};
     this.events.once('shutdown', () => {
+      this.remix?.destroy();
       removeKey(); removePress(); this.inp.clear();
       if (this.vignette?.overlay) this.vignette.destroy();
       if (this.cutscene) {
@@ -209,6 +222,14 @@ export class Stage1 extends Phaser.Scene {
       if (code === 'KeyH') this.hud.togglePerf();
     });
     removePress = this.inp.on('press', a => this.onPress(a));
+    if (this.remix) {
+      const sample = () => { this.remix.sampledGovernor = false; this.sampleFrame(); };
+      perf.throttle = true;
+      this.events.on('preupdate', sample);
+      this.remix.onDispose(() => { perf.throttle = false; this.events.off('preupdate', sample); });
+      this.remix.mount();
+    }
+    this.profileLink = profileLink(this);
     this.god = !!q.get('god');
     if (q.get('skip') === 'boss') { const k = this.stageDef.skipBoss; this.zoneI = k.zoneI; this.riley.x = k.x; this.camX = this.camMax = k.camX; this.bounds = { l: this.camX, r: this.camX + VW }; }
     if (q.get('demo')) { this.bot = new Bot(this); }
@@ -250,6 +271,7 @@ export class Stage1 extends Phaser.Scene {
     }
   }
   setBloom(on) {
+    if (on && this.remix) return; // Remaster lights only local quads, even on desktop.
     const cam = this.cameras.main;
     if (!on && this.bloom) { cam.filters.internal.remove(this.bloom); this.bloom = null; }
     if (on && !this.bloom) { const pf = this.bloom = cam.filters.internal.addParallelFilters(); pf.top.addThreshold(0.62, 1); pf.top.addBlur(1, 2, 2, 1.2); pf.blend.blendMode = Phaser.BlendModes.ADD; pf.blend.amount = 0.5; }
@@ -297,6 +319,7 @@ export class Stage1 extends Phaser.Scene {
     // Drop the press that paused or resumed. Held keys stay: keydown ignores repeats, so wiping
     // keysDown leaves a direction dead until the player releases it and presses again.
     this.inp.flushPresses?.();
+    if (this.remix && this.riley) this.remix.interrupt();
     if (next === this.paused) return;
     this.paused = next;
     this.kit?.onPause?.(next);
@@ -316,6 +339,7 @@ export class Stage1 extends Phaser.Scene {
     if (this.started) return;
     if (!this.hudReady) { this.startRequested = true; return; }
     if (this.titleSel && this.titleSel !== this.stageNo) { this.startRequested = false; return this.scene.restart({ stage: this.titleSel, autostart: true }); }
+    this.profileLink?.remove();
     this.startRequested = false; this.started = true; this.inp.flushPresses?.(); unlock(); preloadVoices(); this.hud.hideTitle(); this.time0 = this.time.now;
     perf.reset();
     scheduleTwixDebug(this);
@@ -346,29 +370,42 @@ export class Stage1 extends Phaser.Scene {
     if (side === 'T' && ENEMY_CLASSES[type]?.prototype.dropIn) {
       const z = this.zone, b = this.bounds, R = this.riley, d = CUTTHROAT.dropSpread;
       const x = clamp(R.x + rand(-d, d), Math.max(z.l, b.l) + 90, Math.min(z.r, b.r) - 90), y = rand(LANE_TOP + 15, LANE_BOT - 10);
-      const e = new ENEMY_CLASSES[type](this, x, y); e.entering = false; e.dropIn(); if (!this.enemies.includes(e)) this.enemies.push(e); return e;
+      const e = new ENEMY_CLASSES[type](this, x, y); e.entering = false; e.dropIn(); if (this.remix) arrangeSpawn(this, e); if (!this.enemies.includes(e)) this.enemies.push(e); return e;
     }
     if (side === 'T') side = 'R';
     const z = this.zone, x = side === 'R' ? z.r + 120 : z.l - 120, y = rand(LANE_TOP + 15, LANE_BOT - 10);
     const W = ENEMY_CLASSES[type];
-    const e = type === 'chief' ? new Chieftain(this, x, y) : W ? new W(this, x, y) : new Enemy(this, type, x, y); e.entering = true; if (!this.enemies.includes(e)) this.enemies.push(e); return e;
+    const e = type === 'chief' ? new Chieftain(this, x, y) : W ? new W(this, x, y) : new Enemy(this, type, x, y); e.entering = true; if (this.remix) arrangeSpawn(this, e); if (!this.enemies.includes(e)) this.enemies.push(e); return e;
   }
   updateZones(dt) {
     const R = this.riley;
     if (!this.zone) {
       const nz = this.zones[this.zoneI + 1];
+      if (nz?.boss && this.remix && !bossReady(this)) return;
       if (nz && R.x > nz.at) { this.zoneI++; this.zone = nz; this.locked = true; this.wave = -1; this.waveGap = 0.3; if (nz.intro) say(nz.intro, this.caption); if (nz.boss) this.startBoss(); }
       return;
     }
     if (this.zone.boss) return;
     const alive = this.enemies.filter(e => e.alive).length;
-    if (this.pending.length) { for (const p of this.pending.slice()) { p.t -= dt; if (p.t <= 0) { this.spawn(p.type, p.side); this.pending.splice(this.pending.indexOf(p), 1); } } return; }
-    if (alive === 0) {
+    if (this.pending.length) { for (const p of this.pending.slice()) {
+      if (this.remix && this.zoneI === 1 && (this.stageNo === 2 || this.stageNo === 3) &&
+          this.enemies.filter(e => e.alive).length >= 3) break;
+      p.t -= dt; if (p.t <= 0) { this.spawn(p.type, p.side); this.pending.splice(this.pending.indexOf(p), 1); } } return; }
+    if (alive === 0 || (this.remix && reinforcement(this, this.remix.elapsed))) {
       this.waveGap -= dt; if (this.waveGap > 0) return;
       this.wave++;
       const w = this.zone.waves[this.wave];
       if (!w) { if (this.kit) this.kit.onZoneClear(this.zoneI); this.zone = null; this.locked = false; this.hud.go(); sfx.go(); return; }
-      this.pending = w.map(([type, side, t]) => ({ type, side, t })); this.waveGap = 0.8;
+      this.pending = w.map(([type, side, t], slot) => {
+        if (!this.remix) return { type, side, t };
+        if (this.stageNo === 1 && this.zoneI === 0 && this.wave === 0 && slot === 1) t = .68;
+        if (this.stageNo === 1 && this.zoneI === 1) {
+          if (this.wave === 0 && slot === 0) type = 'grunt';
+          if (this.wave === 1 && slot === 1) type = 'spear';
+        }
+        if (this.stageNo === 3 && this.zoneI === 0 && this.wave === 0 && slot === 1) side = 'T';
+        return { type, side, t, slot, wave: this.wave, zone: this.zoneI };
+      }); this.waveGap = 0.8;
       if (this.powerDrops) for (const d of this.drops) if (d.zone === this.zoneI && d.wave === this.wave) this.powerDrops.push({ kind: d.kind, t: d.delay });
       if (this.stageDef.ribbon && this.stageDef.ribbon.zone === this.zoneI && this.stageDef.ribbon.wave === this.wave && this.powerDrops) this.powerDrops.push({ kind: 'ribbon', t: this.stageDef.ribbon.delay });
     }
@@ -411,6 +448,7 @@ export class Stage1 extends Phaser.Scene {
   }
   stats() { const R = this.riley; return { score: R.score, combo: R.maxCombo, time: (this.time.now - this.time0) / 1000, lives: R.lives, stage: this.stageNo, ribbons: this.kit ? this.kit.ribbons : undefined }; }
   rileyDied() {
+    this.remix?.interrupt();
     const R = this.riley; R.releaseHeld?.(); R.lives--; this.powers?.clearAll();
     this.time.delayedCall(1600, () => {
       if (R !== this.riley || this.victoryPending || this.ended) return;
@@ -427,8 +465,9 @@ export class Stage1 extends Phaser.Scene {
     for (const t of targets) {
       if (t.entering || att.hitIds.has(t.id || 'riley') || (t === this.riley && t.grabbedBy && att !== t.grabbedBy)) continue;
       const dx = (t.x - att.x) * att.facing, dy = Math.abs(t.y - att.y), dz = t.z - att.z;
-      const bodyW = t.def.shadowW * 0.35;
-      if (dy > 34 || dx < a.x0 - bodyW || dx > a.x1 + bodyW * 0.3) continue;
+      const [left, right] = meleeExtent(a, t.def.shadowW);
+      if (dy > 34 || dx < left || dx > right) continue;
+      if (this.remix && a.anim === 'combo3' && att.swing?.direct.has(t.id)) continue;
       if (dz + 220 < a.z0 || dz > a.z1) continue;
       if (this.hitTarget(att, t, a)) att.hitIds.add(t.id || 'riley');
     }
@@ -436,6 +475,11 @@ export class Stage1 extends Phaser.Scene {
   }
   hitTarget(att, t, a, src) {
     const h = Object.assign({}, a); if (a.kb && att.facing && !src) h.kb = Math.abs(a.kb) * Math.sign((t.x - att.x) || att.facing);
+    if (this.remix) {
+      const hit = resolveContact(this, att, t, a, h, src);
+      if (hit && !src && att === this.riley && a.anim === 'combo3') att.swing?.direct.add(t.id);
+      return hit;
+    }
     if (!t.takeHit(h, src || att)) return false;
     const hx = (t.x + (src || att).x) / 2 + (t.x > (src || att).x ? 20 : -20), hy = t.y - t.z - (t.T && t.T.boss ? 230 : 160);
     this.fx.impact(a.kind || 'medium', hx, hy, Math.sign(t.x - (src || att).x) || 1);
@@ -452,6 +496,12 @@ export class Stage1 extends Phaser.Scene {
     const B = this.powers?.boost && POWERS[this.powers.boost.kind], lanes = B ? B.lanes : [0];
     for (const off of lanes) {
       const x = R.x + R.facing * (120 - Math.abs(off) * 0.9), y = R.y - 150 + off, big = B ? 1.15 : 1;   // outer lanes trail: reads as three
+      if (this.remix) {
+        const pair = this.remix.shots.take(x, y, big, B?.color);
+        const light = off === 0 ? this.lights.addLight(x, y, 420, 0xff9a40, 3.0, 70) : null;
+        this.fireballs.push({x, y, gy:R.y + off, dir:R.facing, ...pair, light, t:0, dmg:B ? B.fireDmg : 14, big});
+        continue;
+      }
       const core = this.add.image(x, y, 'core').setBlendMode('ADD').setScale(0.9 * big).setDepth(4003);
       const glow = this.add.image(x, y, 'glow').setBlendMode('ADD').setScale(1.4 * big).setAlpha(0.8).setDepth(4003);
       if (B) glow.setTint(B.color);
@@ -469,8 +519,18 @@ export class Stage1 extends Phaser.Scene {
       for (const e of this.enemies) if (e.canBeHit && Math.abs(e.x - f.x) < 60 && Math.abs(e.y - f.gy) < 42) { hit = e; break; }
       const off = f.x < this.camX - 200 || f.x > this.camX + VW + 200;
       if (hit || off) {
-        if (hit) { this.hitTarget(this.riley, hit, { dmg: f.dmg || 14, kind: 'heavy', kb: f.dir * 420, launch: 420, down: true }, { x: f.x - f.dir * 50, facing: f.dir }); this.fx.boom(f.x, f.y); sfx.boom(); }
-        if (f.light) this.lights.removeLight(f.light); f.core.destroy(); f.glow.destroy(); f.trail.stop(); this.time.delayedCall(600, () => f.trail.destroy());
+        if (hit) {
+          const from = {x:f.x - f.dir * 50, facing:f.dir};
+          if (this.remix) Object.assign(from,{type:'fireball',gy:f.gy});
+          const caught = this.hitTarget(this.riley, hit, { dmg: f.dmg || 14, kind: 'heavy', kb: f.dir * 420, launch: 420, down: true }, from);
+          if (!this.remix || caught && this.remix.last.damage) {
+            this.fx.boom(f.x,f.y);
+            if (!this.remix) sfx.boom();
+          }
+        }
+        if (f.light) this.lights.removeLight(f.light);
+        if (this.remix) this.remix.shots.release(f);
+        else { f.core.destroy(); f.glow.destroy(); f.trail.stop(); this.time.delayedCall(600, () => f.trail.destroy()); }
         this.fireballs.splice(this.fireballs.indexOf(f), 1);
       }
     }
@@ -546,6 +606,7 @@ export class Stage1 extends Phaser.Scene {
     this.barrels.push({ x, y, s, sh, broken: false, debris });
   }
   breakBarrel(b, dir) {
+    this.remix?.pulse(b.x, b.y - 50, 'wood');
     b.broken = true; b.s.destroy(); b.sh.destroy(); sfx.smash(); this.fx.impact('medium', b.x, b.y - 60, dir);
     const atlas = b.debris || 'staves', fr = this.textures.get(atlas).getFrameNames();
     for (const n of fr) {
@@ -674,12 +735,13 @@ export class Stage1 extends Phaser.Scene {
         k.s.destroy(); k.trail.stop(); this.time.delayedCall(700, () => k.trail.destroy()); this.lights.removeLight(k.L);
         this.fx.boom(x, y - 40, 2.8, 460); this.fx.impact('heavy', x, y - 60, 1); sfx.boom(); this.fx.debris.emitParticleAt(x, y - 30, 18);
         const R = this.riley; if (Math.abs(R.x - x) < 120 && Math.abs(R.y - y) < 44 && R.z < 80) R.takeHit({ dmg: 14, kind: 'heavy', kb: 420, down: true }, { x: x - 1 });
+        if (this.remix) scatterCart(this, x, y);
         this.addPatch(x, y); this.carts.splice(this.carts.indexOf(k), 1);
       }
     }
     for (const p of this.patches.slice()) {
       p.t += dt; p.L.intensity = (p.t < 6 ? 1.8 : Math.max(0, 1.8 * (1 - (p.t - 6) / 1.5))) * (0.8 + 0.2 * Math.sin(p.t * 17 + p.seed));
-      const R = this.riley; if (p.t < 6.5 && Math.abs(R.x - p.x) < 80 && Math.abs(R.y - p.y) < 26 && R.z < 30 && (p.tick -= dt) <= 0) { p.tick = 0.6; if (R.vulnerable) { R.hp = Math.max(1, R.hp - 3); this.fx.embers.emitParticleAt(R.x, R.y - 60, 8); sfx.hurt(); } }
+      const R = this.riley; if (p.t < 6.5 && Math.abs(R.x - p.x) < 80 && Math.abs(R.y - p.y) < 26 && R.z < 30 && (p.tick -= dt) <= 0) { p.tick = 0.6; if (R.vulnerable) { const before=R.hp; R.hp = Math.max(1, R.hp - 3); this.remix?.hazard(before,'cart.fire',p.x); this.fx.embers.emitParticleAt(R.x, R.y - 60, 8); sfx.hurt(); } }
       if (p.t > 7.5) { this.lights.removeLight(p.L); p.em.destroy(); p.sm.destroy(); this.patches.splice(this.patches.indexOf(p), 1); }
       else if (p.t > 6 && p.em.emitting) { p.em.stop(); p.sm.stop(); }
     }
@@ -693,20 +755,24 @@ export class Stage1 extends Phaser.Scene {
   }
   wallHit(x) { this.fx.debris.emitParticleAt(x, LANE_TOP - 40, 14); this.fx.snowPuff.emitParticleAt(x, LANE_TOP, 14); }
   // ---------- main loop ----------
-  update(time, deltaMs) {
-    if (window.__rwbStartup?.failed || !this.riley || !this.enemies || !this.fx) return;
+  sampleFrame() {
     perf.tick(performance.now(), {
       active: this.started && !this.gameOver && !this.ended && !this.paused,
       inFight: this.enemies.some(e => e.alive && !e.entering),
       context: { mode: this.bot ? 'demo' : 'manual', zone: this.zoneI + 1, wave: this.wave + 1, bossPhase: this.boss && this.boss.phase || null, godMode: this.god, timeScale: this.timeScale },
     });
+  }
+  update(time, deltaMs) {
+    if (window.__rwbStartup?.failed || !this.riley || !this.enemies || !this.fx) return;
+    if (!this.remix) this.sampleFrame?.();
     let dt = Number.isFinite(deltaMs) && deltaMs >= 0 ? Math.min(deltaMs, 50) / 1000 : 0;
     const renderDt = dt;
     if (this.bot) this.bot.update(dt);
     for (const L of this.fires) L.intensity = this.lightsOn ? L.baseI * (0.82 + 0.18 * Math.sin(time * 0.009 + L.seed) * Math.sin(time * 0.023 + L.seed * 3)) : 0;
+    this.remix?.frame(dt);
     this.fx.update(dt);
     const R = this.riley, fx = this.fx;
-    if (fx.hitstop > 0) {
+    if (fx.hitstop > (this.remix ? 1e-8 : 0)) {
       fx.hitstop -= dt; this.anims.globalTimeScale = 0;
       for (const f of [R, ...this.enemies]) { if (f.shudder > 0) f.shudder -= dt * 0.2; f.sync(); }
       if (this.loial) this.loial.sync();
@@ -736,6 +802,7 @@ export class Stage1 extends Phaser.Scene {
     }
     R.x = clamp(R.x, this.bounds.l + 40, this.bounds.r - 40);
     this.enemies = this.enemies.filter(e => { if (e.gone) { e.destroy(); return false; } return true; });
+    this.remix?.step(dt);
     this.updateFireballs(dt); this.updateCarts(dt); this.updatePowerDrops(dt); this.updatePickups(dt); this.powers?.update(dt); this.updateBalefire(dt); this.updateLoial(dt);
     if (this.kit) this.kit.update(dt);
     if (this.started && !this.gameOver) this.updateZones(dt);
@@ -744,7 +811,8 @@ export class Stage1 extends Phaser.Scene {
     const lightX = R.x + (Number.isFinite(R.facing) ? R.facing : 0) * 30;
     if (!Number.isFinite(this.heroLightX)) this.heroLightX = lightX;
     this.heroLightX += (lightX - this.heroLightX) * (1 - Math.exp(-renderDt * 12)); this.heroLight.x = this.heroLightX; this.heroLight.y = R.y - 300 - R.z; this.heroLight.intensity = this.lightsOn ? 1.0 : 0;
-    this.game.governor(dt);
+    if (!this.remix || !this.remix.sampledGovernor) this.game.governor(dt);
+    if (this.remix) this.remix.sampledGovernor = true;
   }
   updateCamera(dt) {
     const R = this.riley;
@@ -756,7 +824,7 @@ export class Stage1 extends Phaser.Scene {
     if (!this.locked) this.camMax = Math.max(this.camMax, this.camX);
     if (this.locked && this.zone) { this.bounds.l = Math.max(this.camX, this.zone.l); this.bounds.r = Math.min(this.camX + VW, this.zone.r); }
     else { this.bounds.l = this.camX; this.bounds.r = Math.min(WORLD_W, this.camX + VW + (this.zone ? 0 : 0)); }
-    const [sx, sy] = this.fx.shakeOffset();
+    const [sx, sy] = this.remix ? this.remix.recoil() : this.fx.shakeOffset();
     const gameRS = this.game && this.game.rs;
     const rs = Number.isFinite(gameRS) && gameRS > 0 ? gameRS : Number.isFinite(this.rs) && this.rs > 0 ? this.rs : 1;
     this.cameras.main.setScroll(Math.round((this.camX + sx) * rs) / rs, Math.round(sy * rs) / rs);

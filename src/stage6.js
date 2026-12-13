@@ -144,7 +144,7 @@ export class Stage6Kit {
   onBelalPhase(b, ph) {
     if (ph === 2) { this._spawn?.('grunt', 'L'); this._spawn?.('hound', 'R'); sfxCue('randThunder'); }
   }
-  onCounter() {}
+  onCounter(e,source) { if(e) this.s.remix?.counter(e,source); }
   onGrayTell() { sfxCue('knifeGlint'); }
   onFadelt() { this.hint('KILL THE HALF-MAN, ITS TROLLOCS REEL'); }
   onFadeltDown() {}

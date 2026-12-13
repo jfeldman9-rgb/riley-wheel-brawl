@@ -1,6 +1,6 @@
-// Cultist caster (Stage 4 prep). Logic only: no Phaser, no sprite, no Stage 3 import.
+// Stage 4 caster logic.
 // Mirrors the Stage 2 Whitecloak KO/flee alternation and the archerBusy gate.
-// T5/T6 wiring builds a scene.enemies entry and calls updateFogBolts from the kit.
+// The kit calls updateFogBolts.
 //
 // scene contract (a plain object is enough):
 //   riley { x, y, hp, alive, state, facing, attackFrame? }
@@ -151,6 +151,7 @@ export class Cultist {
   takeHit(h, from) {
     if (!this.canBeHit) return false;
     this.hp -= h.dmg || 0;
+    if (this.state === 'chant' && h.dmg > 0) this.scene.remix?.breakChant(this);
     if (this.hp <= 0) { this.defeat(from); return true; }
     if (this.state === 'chant') {
       this.chanted = false;

@@ -38,6 +38,10 @@ export class FX {
   }
   /** a landed hit: freeze, shake, sparks, light. dir = +1 if the hit travels right */
   impact(kind, x, y, dir = 1) {
+    if (this.s?.remix) {
+      this.s.remix.record({kind,x,y,dir,material:'body'});
+      return;
+    }
     if (!HITSTOP[kind]) kind = 'medium';
     this.hitstop = Math.max(this.hitstop, HITSTOP[kind] / 60);
     this.trauma = Math.min(1, this.trauma + SHAKE[kind]);
