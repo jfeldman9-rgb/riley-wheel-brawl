@@ -132,7 +132,7 @@ export class Zealot extends Whitecloak {
     if (this.blockT > 0) return false;
     this.blockT = 0.14; this.blocks++; this.blockAge = 0;
     const dir = Math.sign(this.x - from.x) || 1;
-    sfx.clang(); this.scene.fx.impact('light', this.x - dir * 70, this.y - 150, dir);
+    if (!this.scene.remix) { sfx.clang(); this.scene.fx.impact('light', this.x - dir * 70, this.y - 150, dir); }
     if (this.blocks >= ZEALOT.blocksToBreak) { this.setState('guardbreak', 'guardbreak'); this.vx = dir * 160; this.scene.kit?.onGuardBreak(this); }
     else { this.setState('block', 'block'); this.vx = dir * 110; this.scene.kit?.onBlock(this); }
     return false;
@@ -198,7 +198,11 @@ export class Archer extends Whitecloak {
     // A cornered archer holds the wall instead of running through him.
     const keep = (ARCHER.keep[0] + ARCHER.keep[1]) / 2;
     let wantX = R.x + side * keep; wantX = clamp(wantX, s.bounds.l + 70, s.bounds.r - 70);
-    const wantY = aim;
+    let wantY = aim;
+    if (s.remix && this.cover) {
+      const slot = s.remix.cover(this, { x: wantX, y: wantY });
+      wantX = slot.x; wantY = slot.y;
+    }
     const tdx = wantX - this.x, tdy = wantY - this.y;
     const mx = Math.abs(tdx) > 10 ? Math.sign(tdx) : 0, my = Math.abs(tdy) > 6 ? Math.sign(tdy) : 0;
     const sep = s.separation(this);

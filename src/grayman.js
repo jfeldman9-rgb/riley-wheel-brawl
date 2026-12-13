@@ -31,6 +31,8 @@ export function grayVisible(e) {
   if (!e || e.age >= GRAY.hide) return true;
   const R = e.scene?.riley;
   if (R && Math.hypot((R.x || 0) - e.x, (R.y || 0) - e.y) <= GRAY.seen) return true;
+  if (e.scene?.remix && e.scene.kit?.stone?.lamps?.some(lamp =>
+    lamp.phase === 'swing' && Math.abs(e.x - lamp.x) < 310)) return true;
   if (lightNear(e.scene, e.x, GRAY.light)) return true;
   return false;
 }

@@ -47,7 +47,7 @@ export function queueStage3(scene) {
   normalizeCrate(scene, true);
   scene.stage3LoadCleanup?.();
   const L = scene.load, has = k => scene.textures.exists(k), B = 'assets/bg3/';
-  const img = (k, u) => { if (!has(k)) L.image(k, u); };
+  const img = (k, u) => { if (!has(k)) L.image(k, scene.rules?.remaster && scene.mobileNormals && Array.isArray(u) ? u[0] : u); };
   img('far3_day', B + 'bg3-far-day.jpg'); img('far3_night', B + 'bg3-far-night.jpg');
   img('mid3a', [B + 'bg3-mid.webp', B + 'bg3-mid_n.webp']); img('mid3b', [B + 'bg3-mid2.webp', B + 'bg3-mid2_n.webp']);
   for (const [k, n] of [['floor3a', ''], ['floor3b', '2'], ['floor3c', '3']]) img(k, [`${B}bg3-floor${n}.jpg`, `${B}bg3-floor${n}_n.webp`]);
@@ -72,7 +72,7 @@ export function queueStage3(scene) {
     if (scene.cache.json.get(k + '.A')) continue;
     L.json(k + '.A', 'assets/stage3/chars/' + k + '.anims.json');
     const event = 'filecomplete-json-' + k + '.A';
-    const fn = () => { queueCharPages(scene, [k]); };
+    const fn = () => { if (scene.phaseAssets?.key !== k) queueCharPages(scene, [k]); };
     pending.push([event, fn]); L.once(event, fn);
   }
   if (pending.length) {

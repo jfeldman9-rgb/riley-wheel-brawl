@@ -2,6 +2,7 @@
 export function freezeStrike(kit) {
   if (kit.freezeState) return;
   const s = kit.s;
+  s.remix?.interrupt();
   kit.freezeState = { timePaused: s.time?.paused, animScale: s.anims?.globalTimeScale, tweenScale: s.tweens?.timeScale };
   if (s.time) s.time.paused = true;
   if (s.anims) s.anims.globalTimeScale = 0;

@@ -28,11 +28,12 @@ export { STAGE_TEXTURES, SHARED_TEXTURES };
 export function queueStage2(scene) {
   normalizeCrate(scene, true);
   const L = scene.load, has = k => scene.textures.exists(k);
+  const layer = (key,pair) => L.image(key, scene.mobileNormals && scene.rules?.remaster ? pair[0] : pair);
   if (!has('far2')) L.image('far2', 'assets/bg2/bg2-far.jpg');
-  if (!has('mid2a')) L.image('mid2a', ['assets/bg2/bg2-mid.webp', 'assets/bg2/bg2-mid_n.webp']);
-  if (!has('mid2b')) L.image('mid2b', ['assets/bg2/bg2-mid2.webp', 'assets/bg2/bg2-mid2_n.webp']);
-  if (!has('floor2a')) L.image('floor2a', ['assets/bg2/bg2-floor.jpg', 'assets/bg2/bg2-floor_n.webp']);
-  if (!has('floor2b')) L.image('floor2b', ['assets/bg2/bg2-floor2.jpg', 'assets/bg2/bg2-floor2_n.webp']);
+  if (!has('mid2a')) layer('mid2a', ['assets/bg2/bg2-mid.webp', 'assets/bg2/bg2-mid_n.webp']);
+  if (!has('mid2b')) layer('mid2b', ['assets/bg2/bg2-mid2.webp', 'assets/bg2/bg2-mid2_n.webp']);
+  if (!has('floor2a')) layer('floor2a', ['assets/bg2/bg2-floor.jpg', 'assets/bg2/bg2-floor_n.webp']);
+  if (!has('floor2b')) layer('floor2b', ['assets/bg2/bg2-floor2.jpg', 'assets/bg2/bg2-floor2_n.webp']);
   if (!has('crate')) L.image('crate', ['assets/props/prop-crate.webp', 'assets/props/prop-crate_n.webp']);
   if (!has('beam2')) L.image('beam2', ['assets/props/prop-beam.webp', 'assets/props/prop-beam_n.webp']);
   if (!has('planks')) L.atlas('planks', 'assets/props/planks.webp', 'assets/props/planks.json');

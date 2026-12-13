@@ -1,4 +1,5 @@
 // Riley: the player. Frame-by-frame painted animations; all motion timing is driven by the drawn frames.
+import { chooseRoute } from './combat-routes.js';
 import { Fighter } from './fighter.js';
 import { clamp } from './config.js';
 import { sfx, say } from './audio.js';
@@ -119,6 +120,16 @@ export class Riley extends Fighter {
     if (n && n < 3 && inp.take('attack', 0.3)) this.next = true;
     if (a.step && f <= a.active[a.active.length - 1]) this.x += this.facing * a.step * dt;
     if (a.active.includes(f)) this.scene.resolveAttack(this, a);
+    if (this.scene.remix && n === 2 && this.route) {
+      const route = chooseRoute(this, inp, f);
+      if (route) {
+        this.next = false;
+        if (route === 'back') {
+          this.atk = ATK.back; this.setState('back', 'back'); sfx.swing(); return;
+        }
+        return route === 'fireball' ? this.startCast() : this.startPowerCast(route);
+      }
+    }
     if (n && n < 3 && this.next && f > a.active[0] && this.st > 0.12) return this.startCombo(n + 1);
     if (this.done) { this.setState('idle', 'idle'); if (inp.x) this.face(inp.x); }
   }
@@ -156,6 +167,12 @@ export class Riley extends Fighter {
     if (e) { e.release?.(); if (e.heldBy === this) e.heldBy = null; }
   }
   setState(state, anim, ts) {
+    if (this.scene.remix) {
+      if (state !== this.state) this.attackId = ++this.scene.remix.attackId;
+      this.cleanFinish = false;
+      this.route = null;
+      this.swing = state === 'combo3' ? {direct: new Set(), launched: false} : null;
+    }
     if (state === 'down' || state === 'hurt' || state === 'getup') this.releaseHeld();
     return super.setState(state, anim, ts);
   }
@@ -230,7 +247,9 @@ export class Riley extends Fighter {
     // Those hazards break the hold through the cutthroat's break check (Riley is down/hurt next frame).
     if (this.grabbedBy && from !== this.grabbedBy && !(from && from.team === undefined && h.down)) return false;
     if (this.held) { this.held.release(); this.held = null; }
+    const before = this.hp;
     this.hp = Math.max(this.scene.god ? 1 : 0, this.hp - h.dmg); this.hurtStreak++;
+    this.scene.remix?.hazard(before,from?.type||'contact',from?.x,'body');
     const dir = Math.sign(this.x - from.x) || 1; this.face(-dir);
     if (this.hp <= 0) { this.alive = false; this.down(dir, h); this.scene.rileyDied(); return true; }
     if (h.down || this.hurtStreak >= 3) { this.down(dir, h); this.hurtStreak = 0; if (Math.random() < 0.5) say(Math.random() < 0.5 ? 'riley_bighit_01' : 'riley_bighit_02', this.scene.caption, false); }

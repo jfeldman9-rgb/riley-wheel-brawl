@@ -10,7 +10,7 @@ export function installStage7Quality(k, meter = perf) {
     if (k.s.stageNo !== 7) return original.apply(this, args);
     if (k.s.started && (k.s.paused || k.s.cutscene || k.strike)) return;
     const sample = meter.lastSampleMs;
-    if (k.s.fx?.quality >= 2 && Number.isFinite(sample))
+    if (!k.s.remix && k.s.fx?.quality >= 2 && Number.isFinite(sample))
       meter.lastSampleMs = Math.min(sample, MAX_SAMPLE_MS) * SLOW_AVG_MS / 50;
     try {
       return original.apply(this, args);

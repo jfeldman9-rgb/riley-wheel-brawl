@@ -2,6 +2,7 @@
 import { VW, VH, RS0, q } from './config.js';
 import { installGovernor, readQualityFloor, tierScale } from './quality-governor.js';
 import { installAudioLifecycle } from './audio.js';
+import { selectRules } from './rules.js';
 import { Input } from './input.js';
 import { perf } from './perf.js';
 import { queueCharJson } from './assets.js';
@@ -30,6 +31,7 @@ const game = window.__game = new Phaser.Game({
   render: { antialias: true, maxLights: +q.get('ml') || 10, powerPreference: 'high-performance', preserveDrawingBuffer: !!q.get('capture') },
   fps: { target: 60 }, scene: [Boot, Stage1, HUD],
 });
+game.rules = selectRules(q);
 game.inp = new Input(); game.rs = bootRs;
 installAudioLifecycle(game);
 const graphicsNotice = installGraphicsNotice(window, () => resumeGame(window, game));

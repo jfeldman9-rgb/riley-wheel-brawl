@@ -143,6 +143,7 @@ export function installAudioLifecycle(game) {
 }
 /** Terminal teardown, unlike a temporary hidden-tab suspension. */
 function disposeAudio() {
+  voiceWindow(false);
   audioHidden = true; audioEpoch++; unlocked = false; musicWanted = false; currentTrack = null;
   stopSceneAudio();
   clipDrop.clear(); voiceId = null;
@@ -162,7 +163,7 @@ function disposeAudio() {
   if (oldContext && oldContext.state !== 'closed') oldContext.close().catch(() => {});
 }
 const gate = (n, ms) => { if (!ctx || muted) return false; const t = ctx.currentTime * 1000; if (gates[n] !== undefined && t - gates[n] < ms) return false; gates[n] = t; return true; };
-const vary = (f, a = 0.05) => f * (1 + (Math.random() * 2 - 1) * a);
+const vary = (f, a = 0.05) => f * (1 + (audioRandom() * 2 - 1) * a);
 function trackSource(source, ...nodes) {
   const cleanup = () => {
     if (!oneShots.delete(source)) return;
@@ -204,15 +205,34 @@ function tone(o) {
 }
 function noise(o) {
   if (!ctx || muted) return;
-  if (!noiseBuf) { const n = ctx.sampleRate * 1.5; noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate); const c = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) c[i] = Math.random() * 2 - 1; }
+  if (!noiseBuf) { const n = ctx.sampleRate * 1.5; noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate); const c = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) c[i] = audioRandom() * 2 - 1; }
   const t0 = ctx.currentTime + N(o.delay, 0), s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), d = N(o.dur, 0.2);
   s.buffer = noiseBuf; f.type = o.filter || 'lowpass'; f.frequency.setValueAtTime(N(o.f0, 1000), t0); if (isFinite(o.f1)) f.frequency.exponentialRampToValueAtTime(Math.max(30, o.f1), t0 + d); f.Q.value = o.q || 1;
   g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(N(o.vol, 0.3), t0 + N(o.attack, 0.005)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-  s.connect(f); f.connect(g); g.connect(sfxBus); trackSource(s, f, g); s.start(t0, Math.random()); s.stop(t0 + d + 0.02);
+  s.connect(f); f.connect(g); g.connect(sfxBus); trackSource(s, f, g); s.start(t0, audioRandom()); s.stop(t0 + d + 0.02);
 }
 function duck(depth = 0.5, hold = 0.18, rel = 0.45) {
   if (!ctx || muted) return; const t = ctx.currentTime, g = duckG.gain;
   g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(depth, t + 0.025); g.setValueAtTime(depth, t + 0.025 + hold); g.linearRampToValueAtTime(1, t + 0.025 + hold + rel);
+}
+export function combatCue(material, kind, strength = 0) {
+  if (!ctx || muted) return;
+  if (kind === 'answer' || kind === 'beat' || kind === 'clash' || kind === 'warning') {
+    if (!gate(kind, kind === 'clash' ? 110 : 70)) return;
+    const hz = kind === 'warning' ? 280 : kind === 'clash' ? 165 + strength * 310 : 550;
+    tone({ f0: hz, f1: hz * 1.1, type: 'sine', vol: .15, dur: .13 });
+    if (kind === 'answer') tone({f0:825, type:'triangle', delay:.085, dur:.19, vol:.13});
+    return;
+  }
+  if (!gate('contact', 28)) return;
+  const hard = kind === 'counter' || kind === 'break' || kind === 'ko';
+  const freq = { metal: 1450, weave: 940, glass: 1960, wood: 340, body: 170 }[material] || 190;
+  tone({ f0: freq, f1: freq * (material === 'body' ? .36 : .82),
+    type: material === 'metal' ? 'square' : 'triangle', dur: hard ? .22 : .1, vol: .16 });
+  if (kind === 'absorb') return;
+  noise({f0: material === 'wood' ? 910 : 2400, f1: 110, dur:.085, vol:.32});
+  if (hard || strength >= 5) tone({f0:135, f1:57, dur:.16, vol:.29, type:'sine'});
+  if (hard && !voiceBusy()) duck(.38, .075, .22);
 }
 export const sfx = {
   swing() { if (!gate('swing', 40)) return; noise({ f0: vary(1900), f1: 380, dur: 0.08, vol: 0.13, filter: 'bandpass', q: 0.9 }); },
@@ -451,7 +471,7 @@ export function setRain(on, level = 1) {
     const n = ctx.sampleRate * 2, buf = ctx.createBuffer(1, n, ctx.sampleRate), c = buf.getChannelData(0);
     let b = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; c[i] = w * 0.6 + b * 2.2; }
     const g = ctx.createGain(); g.gain.value = 0; g.connect(master);
-    const mk = (type, f, q, vol) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const v = ctx.createGain(); v.gain.value = vol; s.connect(fl); fl.connect(v); v.connect(g); s.start(0, Math.random() * 1.5); return [s, fl, v]; };
+    const mk = (type, f, q, vol) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const v = ctx.createGain(); v.gain.value = vol; s.connect(fl); fl.connect(v); v.connect(g); s.start(0, audioRandom() * 1.5); return [s, fl, v]; };
     rainNodes = { g, parts: [mk('highpass', 2600, 0.5, 0.055), mk('bandpass', 900, 0.7, 0.07)] };
     fadeGain(g.gain, level, 2.5);
   } else if (!on && rainNodes) {
@@ -459,9 +479,87 @@ export function setRain(on, level = 1) {
     afterAudioTime(1.4, () => disposeRain(R));
   }
 }
-function loadClip(id) {
+// Remaster voice residency: bound both parallel work and the decoded LRU.
+// Playing sources keep their own buffer. Evict only unpinned cache entries.
+const sizes = new Map(), decodes = [];
+let windowed = false, activeLoads = 0, clipBytes = 0, bank = 0, soundSeed = 1;
+const VOICE_LIMIT = 12 * 1024 * 1024;
+function audioRandom() {
+  if (!windowed) return Math.random();
+  soundSeed = (Math.imul(soundSeed, 1664525) + 1013904223) >>> 0;
+  return soundSeed / 4294967296;
+}
+function forget(id) {
+  clipBytes -= sizes.get(id) || 0;
+  sizes.delete(id);
+  delete clips[id];
+}
+function trimClips() {
+  for (const id of sizes.keys()) {
+    if (clipBytes <= VOICE_LIMIT) break;
+    if (!clipBusy(id)) forget(id);
+  }
+}
+export function voiceWindow(enabled) {
+  if (enabled === windowed && !enabled) return;
+  windowed = enabled; bank++;
+  for (const job of decodes.splice(0)) job.resolve(null);
+  for (const id of Object.keys(clips)) forget(id);
+  sizes.clear(); clipBytes = 0;
+}
+export function voiceBudget() {
+  return { bytes: clipBytes, limit: VOICE_LIMIT, pending: decodes.length, active: activeLoads };
+}
+function pumpClips() {
+  while (activeLoads < 2 && decodes.length) {
+    const job = decodes.shift();
+    if (job.generation !== bank || clips[job.id] !== job.promise) { job.resolve(null); continue; }
+    activeLoads++;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller && setTimeout(() => controller.abort(), 3800);
+    fetch('assets/audio/voice/' + job.id + '.mp3', controller ? {signal:controller.signal} : {})
+      .then(r => r.ok ? r.arrayBuffer() : null)
+      .then(b => b && bank === job.generation && clips[job.id] === job.promise ?
+        new Promise(done => {
+          const p = job.context.decodeAudioData(b, done, () => done(null));
+          p?.catch?.(() => done(null));
+        }) : null)
+      .catch(() => null).then(buf => {
+        if (timer) clearTimeout(timer);
+        activeLoads--;
+        if (job.generation !== bank || clips[job.id] !== job.promise) buf = null;
+        else if (!buf) forget(job.id);
+        else {
+          const bytes = (buf.length || Math.ceil(buf.duration * job.context.sampleRate)) *
+            (buf.numberOfChannels || 1) * 4;
+          sizes.set(job.id, bytes); clipBytes += bytes;
+          trimClips();
+          if (clipBytes > VOICE_LIMIT) forget(job.id);
+        }
+        job.resolve(buf); pumpClips();
+      });
+  }
+}
+function windowClip(id, urgent) {
+  if (clips[id]) {
+    if (sizes.has(id)) {
+      const bytes = sizes.get(id); sizes.delete(id); sizes.set(id, bytes);
+    } else if (urgent) {
+      const i = decodes.findIndex(job => job.id === id);
+      if (i > 0) decodes.unshift(decodes.splice(i, 1)[0]);
+    }
+    return clips[id];
+  }
+  const job = {id, context: ctx, generation: bank};
+  job.promise = clips[id] = new Promise(resolve => { job.resolve = resolve; });
+  if (urgent) decodes.unshift(job); else decodes.push(job);
+  pumpClips();
+  return job.promise;
+}
+function loadClip(id, urgent = false) {
   if (voiceOff.has(id)) return Promise.resolve(null);
   init(); if (!ctx) return Promise.resolve(null);
+  if (windowed) return windowClip(id, urgent);
   if (clips[id]) return clips[id];
   const audioContext = ctx, epoch = audioEpoch;
   const pending = fetch(`assets/audio/voice/${id}.mp3`).then(r => r.ok ? r.arrayBuffer() : null)
@@ -478,9 +576,13 @@ function loadClip(id) {
   clips[id] = pending;
   return pending;
 }
-export function preloadVoices() { Object.keys(VOICE).forEach(loadClip); }
+export function preloadVoices() { if (!windowed) Object.keys(VOICE).forEach(loadClip); }
 /** on-demand preload for EXTRA_VOICE lines (power pickups and the Twix cutscene) */
-export function preloadClips(ids) { for (const id of ids) if (Object.prototype.hasOwnProperty.call(EXTRA_VOICE, id) || moreVoice[id]) loadClip(id); }
+export function preloadClips(ids) {
+  // Bulk stage inventories stay declarative. Only short, explicit lookahead
+  // windows are decoded. A live request can jump ahead of queued warmups.
+  if (windowed && ids.length > 6) return;
+  for (const id of ids) if (Object.prototype.hasOwnProperty.call(EXTRA_VOICE, id) || moreVoice[id]) loadClip(id); }
 export function registerLines(map) { for (const id in map) moreVoice[id] = map[id]; }
 /** `present` is the ids whose mp3 is on disk. Every other id in `all` stays a caption and is not fetched. */
 export function setVoiceFiles(all, present) {
@@ -491,11 +593,11 @@ export function withSfx(fn) { init(); if (ctx && sfxBus) fn(ctx, sfxBus); }
 function clipBusy(id) { return id === loopId || (id === voiceId && (voicePending || voiceSrc)); }
 function settleClip(id) {
   if (!id || !clipDrop.has(id) || clipBusy(id)) return;
-  clipDrop.delete(id); delete clips[id];
+  clipDrop.delete(id); forget(id);
 }
 function dropClip(id) {
   if (clipBusy(id)) clipDrop.add(id);
-  else { clipDrop.delete(id); delete clips[id]; }
+  else { clipDrop.delete(id); forget(id); }
 }
 /** Drop decoded lines the next stage does not play. A line that is sounding or queued stays until it ends. Shared VOICE clips stay cached. */
 export function releaseClips(ids) { if (ids) for (const id of ids) dropClip(id); }
@@ -509,11 +611,11 @@ const audioNow = () => ctx ? ctx.currentTime : 0, audioLive = () => !!ctx && ctx
 const pendingStale = () => voicePending && audioNow() - voicePendingAt > 3;
 // Only opted-in speech gets a deadline; the audio clock pauses in background tabs.
 function timedVoiceLoad(id) {
-  const load = loadClip(id);
+  const load = loadClip(id, true);
   if (!voicePolicy || !ctx) return load;
   let timer;
   const timeout = new Promise(resolve => { timer = afterAudioTime(4, () => {
-    if (clips[id] === load) delete clips[id];
+    if (clips[id] === load) forget(id);
     resolve(null);
   }); });
   return Promise.race([load, timeout]).then(buf => { timer.cancel(); return buf; });
@@ -542,7 +644,13 @@ export function say(id, onCaption, interrupt = true, fromQueue = false, options 
   if (voicePolicy && !fromQueue && (voiceSrc || voicePending && !pendingStale()) && voiceId && audioLive()) {
     // A line already sounding or waiting is not restarted or queued twice.
     const rule = voiceId === id || voiceQueue.some(q => q.id === id) ? 0 : options?.wait ?? voicePolicy(id, voiceId);
-    if (rule !== 'interrupt') { if (rule > 0) voiceQueue.push({ id, onCaption, until: audioNow() + rule, options }); return cap; }
+    if (rule !== 'interrupt') {
+      if (rule > 0) {
+        if(windowed && !voiceQueue.length)loadClip(id,true);
+        voiceQueue.push({ id, onCaption, until: audioNow() + rule, options });
+      }
+      return cap;
+    }
   }
   if (options?.requires && !options.requires.started) return cap;
   const request = ++voiceRequest, shouldPlay = !muted;

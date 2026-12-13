@@ -29,6 +29,7 @@ export function reflectNote(notes, n, s, boss, source = s.riley) {
   if (!boss.takeHit({ dmg: boss.maxHp * NOTES.reflect, reflected: true }))
     return false;
   n.counterUsed = n.reflected = true;
+  s.remix?.counter(boss,'gold');
   if (!channel && !boss.beat) boss.stagger(NOTES.stagger);
   if (s.kit?.stats) s.kit.stats.reflects++;
   if (!notes.reflected++) {
@@ -52,8 +53,9 @@ export function createNotes() {
       // each tell's remaining duration instead of releasing overdue notes.
       if (!interrupted) this.clock += dt;
       if (!interrupted && !boss.beat && this.clock >= this.next) {
-        const bands = pick(PHRASES),
+        const bands = this.rehearsal || pick(PHRASES),
           gold = pick([0, 1, 2, 3]);
+        this.rehearsal = null;
         this.phrase = bands;
         for (let i = 0; i < 4; i++)
           this.pending.push({
