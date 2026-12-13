@@ -56,6 +56,35 @@ export function tellBox(g, x, y, w, h, f, col = DANGER) {
   for (let i=left+8; i<left+w-6; i+=42) g.lineBetween(i-5,top+6,i+5,top+1);
 }
 
+// Shape and position communicate state even without colour. The teeth
+// converge on the strike. Guard plates empty one segment per real block.
+export function crest(g,x,y,kind,f,color,guard,chance,armor) {
+  g.fillStyle(DARK,.96).fillRect(x-32,y-6,64,12)
+    .fillTriangle(x-32,y-6,x-39,y,x-32,y+6)
+    .fillTriangle(x+32,y-6,x+39,y,x+32,y+6);
+  if(guard) {
+    for(let i=0;i<3;i++) {
+      const u=x+21*(i-1);
+      g.fillStyle(color,i<Math.round(f*3)?1:.19).fillRect(u-9,y-4,18,7)
+        .fillTriangle(u-9,y+3,u+9,y+3,u,y+9);
+      if(kind==='WARD')g.lineStyle(2,color,.91).beginPath().arc(u,y,10,3.39,6.02).strokePath();
+    }
+    return;
+  }
+  g.fillStyle(color,1).fillRect(x-30*f,y-3,60*f,6);
+  for(let side=-1;side<=1;side+=2) {
+    const u=x+side*(36-30*f);
+    if(armor)g.lineStyle(3,0xb9d9ff,1).beginPath().moveTo(x+side*21,y-9)
+      .lineTo(x+side*34,y-9).lineTo(x+side*42,y).lineTo(x+side*34,y+9).strokePath();
+    if(chance)g.lineStyle(3,color,1).beginPath().moveTo(x+side*17,y+7)
+      .lineTo(x+side*7,y+16).lineTo(x,y+10).strokePath();
+    else if(kind==='OPEN') {
+      const a=side===1?0:Math.PI;
+      g.lineStyle(3,color,1).beginPath().arc(x,y,14,a-1.18,a+1.18).strokePath();
+    } else g.fillStyle(color,1).fillTriangle(u-side*4,y+8,u+side*5,y+8,u-side*4,y+15);
+  }
+}
+
 export function drawThreats(s, g, state) {
   const k=s.kit, r=s.riley, mid=s.camX+640;
   let focus=null, weight=-Infinity;
@@ -67,18 +96,8 @@ export function drawThreats(s, g, state) {
     const color=guard?0x99d8ff:kind==='OPEN'?OPEN:chance?COUNTER:DANGER;
     const x=clamp(e.x,s.camX+28,s.camX+1252), y=Math.max(170,e.y-(e.z||0)-(e.T?.boss?312:238));
     const value=(chance?5:kind==='MOVE'?4:kind==='OPEN'||e.anchor?3:guard?1:2)-Math.abs(e.x-r.x)/1400;
-    if(e.armor && kind==='WINDUP') {
-      g.lineStyle(3,0xb9d9ff,.87).strokeRect(x-36,y-8,72,16);
-    }
     if (value>weight) { weight=value; focus={kind,x,y,color,e}; }
-    g.fillStyle(DARK,.92).fillRect(x-33,y-5,66,10);
-    if (guard) {
-      for(let i=0;i<3;i++)g.fillStyle(color,i<Math.round(f*3)?1:.16).fillRect(x-30+i*21,y-3,18,6);
-    } else {
-      g.fillStyle(color,1).fillRect(x-30*f,y-3,60*f,6);
-      if (chance) g.lineStyle(3,color,1).lineBetween(x-9,y+8,x,y+16).lineBetween(x,y+16,x+9,y+8);
-      else if (kind==='OPEN') g.lineStyle(3,OPEN,.85).beginPath().arc(x,y,13,.5,5.4).strokePath();
-    }
+    crest(g,x,y,kind,f,color,guard,chance,e.armor&&kind==='WINDUP');
     if (x!==e.x) {
       const d=Math.sign(e.x-x);
       g.fillStyle(color,1).fillTriangle(x+18*d,y-20,x,y-27,x,y-13);

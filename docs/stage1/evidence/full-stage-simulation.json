@@ -3,7 +3,7 @@
   "evidenceKind": "deterministic combat-logic simulation",
   "baseGitCommit": "90b11f2",
   "sourceSha256": {
-    "src/stage1.js": "63cad92f9468196c08a1c2a4b950d02435a1f5f83c4560e5f24680b6c03226e1",
+    "src/stage1.js": "61eeb08d4059ee9df96fd9232f4818a11a49832e90bb87ed4b982ec10f9a2b63",
     "src/riley.js": "d84da6817f7d5f6dd8769249b62195a7a1111f11c27fd365efb9f67f8f9e9b2d",
     "src/loial.js": "7f564b884fe81c9efddad49e5100f13ff6ec5543463f12f4797822c8ac3cb5a5",
     "src/enemies.js": "c747df0c25b061b965b8bb5b24f2f40e09dee7f6d137bb06f86c04973d571b42",

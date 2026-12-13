@@ -271,6 +271,7 @@ export class Stage1 extends Phaser.Scene {
     }
   }
   setBloom(on) {
+    if (on && this.remix) return; // Remaster lights only local quads, even on desktop.
     const cam = this.cameras.main;
     if (!on && this.bloom) { cam.filters.internal.remove(this.bloom); this.bloom = null; }
     if (on && !this.bloom) { const pf = this.bloom = cam.filters.internal.addParallelFilters(); pf.top.addThreshold(0.62, 1); pf.top.addBlur(1, 2, 2, 1.2); pf.blend.blendMode = Phaser.BlendModes.ADD; pf.blend.amount = 0.5; }

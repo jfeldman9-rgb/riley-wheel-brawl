@@ -14,7 +14,7 @@ export function createRemaster(s, query) {
   let view, best, age=1, kick=0, dead=false, pad;
   const offset = [0,0], cleanup=[];
   const state = {
-    time:0, zone:-2, elapsed:0, lightUntil:0, hintUntil:0, launches:[], cover:coverSlot,
+    quiet, shader:query.get('shader')!=='0', time:0, zone:-2, elapsed:0, lightUntil:0, hintUntil:0, launches:[], cover:coverSlot,
     shots:projectileView(s), voiceBudget, attackId:0, resolving:0, history:new Array(64), sequence:0,
     stats:{ hazards:0, overdraws:0, chants:0, circleTimeouts:0, contacts:0, absorbed:0, breaks:0, answers:0, counters:0, launches:0 },
     onDispose(fn) { cleanup.push(fn); },

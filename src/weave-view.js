@@ -1,3 +1,5 @@
+import { mountFightArt } from './gfx-fight.js';
+import { braid } from './gfx-strokes.js';
 import { combatCue } from './audio.js';
 import { STOPS } from './hit-outcome.js';
 import { HINTS } from './encounters.js';
@@ -7,21 +9,13 @@ import { bandY } from './stage7-street.js';
 
 const palette={metal:0xffe6a6,glass:0xc4fbff,wood:0xdf9757,body:0xffbd74,weave:0x82d8ff};
 const silver=0x90dcff, gold=0xffcf68, violet=0xd2a6ff;
-function thread(g,x,y,u,v,color,t,bend=22) {
-  if (!Number.isFinite(x+y+u+v+t)) return;
-  const a=(t%1+1)%1;
-  for(let layer=0;layer<2;layer++){
-    g.lineStyle(layer?2:7,layer?0xfffaff:color,layer?.95:.47).beginPath().moveTo(x,y);
-    for (let i=1;i<=10;i++){
-      const f=i/10;
-      g.lineTo(x+(u-x)*f,y+(v-y)*f-4*bend*f*(1-f));
-    }
-    g.strokePath();
-  }
-  g.fillStyle(color,1).fillCircle(x+(u-x)*a,y+(v-y)*a-4*bend*a*(1-a),5);
-}
 
 export function mountCombatView(s,state,quiet) {
+  const art=mountFightArt(s,state,quiet);
+  let level=0;
+  function thread(g,x,y,u,v,color,t,bend){
+    braid(g,x,y,u,v,color,t,bend,quiet?2:level);
+  }
   const marks=s.add.graphics().setDepth(1980), g=s.add.graphics().setDepth(3990);
   const light=s.add.image(0,0,'glow').setBlendMode('ADD').setDepth(998).setVisible(false);
   const label=size=>s.add.text(0,0,'',{fontFamily:'system-ui',fontSize:size+'px',fontStyle:'bold',
@@ -31,8 +25,9 @@ export function mountCombatView(s,state,quiet) {
   let seed=17, time=0, warning, lastClash, lastBeat, lastPhrase, flash=0, arc;
   const roll=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   function burst(x,y,m,d,count) {
+    art.debris(x,y,m,d);
     if(quiet || !Number.isFinite(x+y)) return;
-    const cap=s.fx.quality>=4?12:s.fx.quality>=2?32:64;
+    const cap=s.fx.quality>=4||level>=2?12:s.fx.quality>=2||level?32:64;
     for(let i=0;i<cap&&count>0;i++) {
       const p=pool[i]; if(p.life>0) continue;
       count--;
@@ -45,6 +40,7 @@ export function mountCombatView(s,state,quiet) {
     const n=STOPS[h.kind]||3;
     combatCue(h.material,h.kind,n);
     if(!Number.isFinite(h.x+h.y))return;
+    art.impact(h,palette[h.material]||gold,n>=5);
     if(h.kind==='absorb'||h.broken) arc={...h,until:time+.17};
     burst(h.x,h.y,h.material,h.dir,Math.min(14,n*2));
     if(quiet||s.fx.quality>=4) return;
@@ -56,12 +52,14 @@ export function mountCombatView(s,state,quiet) {
     light.setTint(palette[h.material]||gold).setPosition(h.x,h.y+72).setDisplaySize(160+n*12,58);
   }
   function advance(dt) {
+    art.advance(dt);
     time+=dt; flash-=dt;
     for(const p of pool) if(p.life>0) {
       p.life-=dt; p.vy+=1180*dt; p.x+=p.vx*dt; p.y+=p.vy*dt;
     }
   }
   function clear() {
+    art.clear();
     g.clear(); marks.clear(); light.setVisible(false); hint.setVisible(false); cue.setVisible(false);
     for(const p of pool)p.life=0;
     flash=0; arc=null; warning=null;
@@ -71,6 +69,7 @@ export function mountCombatView(s,state,quiet) {
     if(!s.started||s.paused||s.gameOver||s.ended||k?.outro||k?.strike||s.cutscene||k?.scripted&&!k.clash){
       clear();return;
     }
+    level=art.draw(time);
     marks.clear(); g.clear();
     light.setVisible(flash>0).setAlpha(Math.max(0,flash*3));
     if(k?.clash){
@@ -105,6 +104,10 @@ export function mountCombatView(s,state,quiet) {
     }
     const t=quiet?.5:time*2;
     for(const f of s.fireballs)thread(g,f.x-f.dir*118,f.y+10,f.x,f.y,f.linked?silver:gold,t,15);
+    if(s.beam) {
+      const B=s.beam;
+      thread(g,B.x0,B.y,B.x0+B.dir*B.len,B.y,silver,t,8);
+    }
     if (s.boss?.dispelT>0) {
       const b=s.boss;
       g.lineStyle(3,silver,.85).beginPath().arc(b.x,b.y-6,42,-1.57,6.28*b.dispelT/4-1.57).strokePath();
@@ -136,6 +139,7 @@ export function mountCombatView(s,state,quiet) {
     if(k?.link?.enabled) {
       const c=k.link.companion, p=k.link.spark, y=c.y-c.z-78;
       thread(g,c.x,y,r.x,r.y-r.z-94,silver,t,12);
+      if(level<2&&!quiet)thread(g,r.x,r.y-r.z-94,c.x,y,0xf6c4ff,t*.7,-15);
       if(p?.until>k.clock)thread(g,c.x,y,p.x,p.y-120,silver,1-(p.until-k.clock)*4,68);
     }
   }
